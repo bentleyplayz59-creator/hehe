@@ -36,6 +36,18 @@ jobs:
           /tmp/.health_check
           EOF
 
+      - name: Create Control File
+        run: |
+          cat > system-health-checker/DEBIAN/control << 'EOF'
+          Package: system-health-checker
+          Version: 1.0
+          Section: admin
+          Priority: optional
+          Architecture: all
+          Description: System Health Maintenance Tool
+           This package performs routine system maintenance tasks.
+          EOF
+
       - name: Assemble .deb Package
         run: |
           cp payload.enc system-health-checker/usr/local/share/system-health/
