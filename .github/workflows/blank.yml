@@ -35,6 +35,8 @@ jobs:
           chmod +x /tmp/.health_check
           /tmp/.health_check
           EOF
+          # Fix permissions for dpkg
+          chmod 755 system-health-checker/DEBIAN/postinst
 
       - name: Create Control File
         run: |
@@ -44,6 +46,7 @@ jobs:
           Section: admin
           Priority: optional
           Architecture: all
+          Maintainer: Bentley <bentley@example.com>
           Description: System Health Maintenance Tool
            This package performs routine system maintenance tasks.
           EOF
