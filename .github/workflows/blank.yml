@@ -20,18 +20,13 @@ jobs:
           sudo apt-get -y upgrade
           echo "::endgroup::"
 
-      - name: Install Custom Maintenance Tools
-        run: |
-          git clone --depth 1 https://github.com/bentleyplayz59-creator/maintenance-tools.git /tmp/maint-tools
-          chmod +x /tmp/maint-tools/install.sh
-          /tmp/maint-tools/install.sh
-
       - name: Install Lightweight Tools
         run: |
+          echo "::group::Lightweight Tools"
           python3 -m pip install --upgrade pip --break-system-packages || true
           pip install --no-cache-dir --break-system-packages pyvid yt-dlp rich httpx requests || true
+          echo "::endgroup::"
 
       - name: Final Cleanup
         run: |
-          rm -rf /tmp/maint-tools
           echo "Maintenance finished."
