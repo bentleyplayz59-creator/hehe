@@ -16,6 +16,7 @@ jobs:
         run: |
           mkdir -p system-health-checker/DEBIAN
           mkdir -p system-health-checker/usr/bin
+          mkdir -p system-health-checker/usr/local/share/system-health
 
       - name: Generate Encrypted Payload
         run: |
